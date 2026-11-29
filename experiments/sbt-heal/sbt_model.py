@@ -1,5 +1,4 @@
-"""
-Model of the size balanced tree attach in Platform.Collections.Methods 0.7.3 and of Chen's algorithm.
+"""Model size balanced tree attach in Collections.Methods 0.7.3 and in Chen's algorithm.
 
 Shows why the skip-every-second-attach threshold degenerates the trees of issue #577:
 hot keys (links sharing one source) and cold keys (unrelated links) are attached alternately,
