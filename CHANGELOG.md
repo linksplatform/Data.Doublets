@@ -1,3 +1,7 @@
+## csharp 1.0.1
+
+- Document unchecked C# deletion, add an opt-in address-based DeleteIfExists, and reset indexed endpoints in deletion helpers.
+
 ## csharp 1.0.0
 
 - Require .NET 10, update dependency APIs and native tools, and repair abstract native method interfaces for current compilers.
