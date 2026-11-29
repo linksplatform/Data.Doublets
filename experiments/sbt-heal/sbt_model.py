@@ -1,11 +1,10 @@
-"""Model size balanced tree attach in Collections.Methods 0.7.3 and in Chen's algorithm.
+"""Model size balanced tree attach in Collections.Methods 0.7.3 and in Chen's algorithm."""
 
-Shows why the skip-every-second-attach threshold degenerates the trees of issue #577:
-hot keys (links sharing one source) and cold keys (unrelated links) are attached alternately,
-so every hot attach falls on the turn that skips Maintain and the hot range is never rebalanced.
-
-Usage: python3 sbt_model.py [hot_count]
-"""
+# Shows why the skip-every-second-attach threshold degenerates the trees of issue #577:
+# hot keys (links sharing one source) and cold keys (unrelated links) are attached alternately,
+# so every hot attach falls on the turn that skips Maintain and the hot range is never rebalanced.
+#
+# Usage: python3 sbt_model.py [hot_count]
 
 import sys
 
