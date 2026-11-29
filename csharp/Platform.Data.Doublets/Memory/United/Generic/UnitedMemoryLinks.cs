@@ -104,6 +104,11 @@ namespace Platform.Data.Doublets.Memory.United.Generic
                 _createSourceTreeMethods = () => new LinksSourcesAvlBalancedTreeMethods<TLinkAddress>(_constants, _links, _header);
                 _createTargetTreeMethods = () => new LinksTargetsAvlBalancedTreeMethods<TLinkAddress>(_constants, _links, _header);
             }
+            else if (indexTreeType == IndexTreeType.RecursionlessSizeBalancedTree)
+            {
+                _createSourceTreeMethods = () => new LinksSourcesRecursionlessSizeBalancedTreeMethods<TLinkAddress>(_constants, _links, _header);
+                _createTargetTreeMethods = () => new LinksTargetsRecursionlessSizeBalancedTreeMethods<TLinkAddress>(_constants, _links, _header);
+            }
             else
             {
                 _createSourceTreeMethods = () => new LinksSourcesSizeBalancedTreeMethods<TLinkAddress>(_constants, _links, _header);
