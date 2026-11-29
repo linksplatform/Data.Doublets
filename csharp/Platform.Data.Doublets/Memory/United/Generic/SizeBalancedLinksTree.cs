@@ -272,11 +272,9 @@ internal sealed class SizeBalancedLinksTree<T>(ISizeBalancedLinksNodes<T> nodes,
             if (nodes.Left(edge) != T.Zero)
             {
                 edge = Rotate(edge, left: true);
+                continue;
             }
-            else
-            {
-                edge = ref nodes.Right(edge);
-            }
+            edge = ref nodes.Right(edge);
         }
 
         var count = ulong.CreateTruncating(Size(root));
