@@ -147,11 +147,8 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('index.html',''
 <div class="line">    <span class="keywordflow">return</span> links.Constants.Continue;</div>
 <div class="line">}, query);</div>
 <div class="line"> </div>
-<div class="line"><span class="comment">// The link&#39;s content reset:</span></div>
-<div class="line">link = links.Update(link, newSource: <span class="keywordflow">default</span>, newTarget: <span class="keywordflow">default</span>);</div>
-<div class="line"> </div>
-<div class="line"><span class="comment">// The link deletion:</span></div>
-<div class="line">links.Delete(link);</div>
+<div class="line"><span class="comment">// Reset both endpoints and delete the link if its address is live.</span></div>
+<div class="line">links.DeleteIfExists(link);</div>
 <div class="ttc" id="astructPlatform_1_1Data_1_1Doublets_1_1Link_html"><div class="ttname"><a href="structPlatform_1_1Data_1_1Doublets_1_1Link.html">Platform::Data::Doublets::Link</a></div><div class="ttdef"><b>Definition</b> Link.h:14</div></div>
 <div class="ttc" id="astructPlatform_1_1Data_1_1Doublets_1_1Memory_1_1United_1_1Generic_1_1UnitedMemoryLinks_html"><div class="ttname"><a href="structPlatform_1_1Data_1_1Doublets_1_1Memory_1_1United_1_1Generic_1_1UnitedMemoryLinks.html">Platform::Data::Doublets::Memory::United::Generic::UnitedMemoryLinks</a></div><div class="ttdef"><b>Definition</b> UnitedMemoryLinks.h:14</div></div>
 </div><!-- fragment --><h2 class="doxsection"><a class="anchor" id="autotoc_md2"></a>
@@ -159,7 +156,7 @@ document.addEventListener('DOMContentLoaded',() => { initNavTree('index.html',''
 <p><a href="https://github.com/linksplatform/Comparisons.SQLiteVSDoublets"><img src="https://raw.githubusercontent.com/linksplatform/Documentation/master/doc/Examples/sqlite_vs_doublets_performance.png" alt="Image with result of performance comparison between SQLite and Doublets." title="Result of performance comparison between SQLite and Doublets" class="inline"/></a></p>
 <h2 class="doxsection"><a class="anchor" id="autotoc_md3"></a>
 Update/deletion contracts and design</h2>
-<p>Choose validation and resolution per call or through optional decorators. Raw C# deletion requires a live link, reset endpoints and caller-managed usages. Raw updates require a live internal address and valid endpoint/index state.</p>
+<p>Choose validation and resolution per call or through optional decorators. Raw C# deletion requires a live link, reset endpoints and caller-managed usages. <span class="tt">DeleteIfExists(id)</span> checks for a live slot and resets its endpoints on demand. Raw updates require a live internal address and valid endpoint/index state.</p>
 <ul>
 <li><a href="https://linksplatform.github.io/Data.Doublets/csharp/update-csharp.html">C# update recipes and checked boundaries</a></li>
 <li><a href="https://linksplatform.github.io/Data.Doublets/csharp/examples/Update/README.html">Runnable update examples</a></li>

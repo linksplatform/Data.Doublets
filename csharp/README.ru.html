@@ -107,11 +107,8 @@ links.Each((link) =&gt; {
     return links.Constants.Continue;
 }, query);
 
-// Сброс содержимого связи:
-link = links.Update(link, newSource: default, newTarget: default);
-
-// Удаление связи:
-links.Delete(link);
+// Сброс начала и конца связи и её удаление, если она существует.
+links.DeleteIfExists(link);
 </code></pre>
 <h2 id="sqlite-против-дуплетов"><a href="https://github.com/linksplatform/Comparisons.SQLiteVSDoublets">SQLite против Дуплетов</a></h2>
 <p><a href="https://github.com/linksplatform/Comparisons.SQLiteVSDoublets"><img src="https://raw.githubusercontent.com/linksplatform/Documentation/master/doc/Examples/sqlite_vs_doublets_performance.png" alt="Изображение с результатом сравнения производительности SQLite и Дуплетов." title="Результат сравнения производительности SQLite и Дуплетов"></a></p>
@@ -140,6 +137,9 @@ links.Delete(link);
 </ul>
 <h2 id="контракты-удаления-и-принципы-проектирования">Контракты удаления и принципы проектирования</h2>
 <p>Проверки и обработка удаления выбираются вызывающим кодом или декораторами.
+При вызове низкоуровневого <code>Delete</code> вызывающий код сбрасывает начало и конец
+существующей связи и обрабатывает ссылки на неё. <code>DeleteIfExists(id)</code> проверяет
+наличие связи и сбрасывает её начало и конец перед удалением.
 См. <a href="https://linksplatform.github.io/Data.Doublets/csharp/deletion-csharp.html">рецепты C#</a>,
 <a href="https://linksplatform.github.io/Data.Doublets/csharp/deletion-rust.html">рецепты Rust</a>,
 <a href="https://linksplatform.github.io/Data.Doublets/csharp/design.html">общие принципы</a>

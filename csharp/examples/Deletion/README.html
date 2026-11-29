@@ -84,11 +84,12 @@
 -->
 
 <p>Run <code>dotnet run --project examples/Deletion -c Release</code> with .NET 10.</p>
-<p>The program checks caller-managed deletion, per-call checks, the pair-based
-helper, outer throw/ignore decorators, incoming-usage rejection, cascading and
-snapshot bulk deletion. It runs each recipe for both united and split heap-backed
-stores, creates at most five links per scenario, and fails if results differ from
-the documented contract. See the <a href="../../deletion-csharp.html">C# guide</a> and
+<p>The program checks caller-managed deletion, per-call checks, reset and deletion
+by address or pair, outer throw/ignore decorators, incoming-usage rejection,
+cascading and snapshot bulk deletion. It runs each recipe for both united and
+split heap-backed stores, creates at most five links per scenario, and fails if
+results differ from the documented contract. See the
+<a href="../../deletion-csharp.html">C# guide</a> and
 <a href="../../design.html">shared design guidelines</a>.</p>
 
 </article>

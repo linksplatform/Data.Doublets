@@ -1761,6 +1761,15 @@ references:
   isSpec: "True"
   fullName: Platform.Data.Doublets.ILinksExtensions.DeleteIfExists
   nameWithType: ILinksExtensions.DeleteIfExists
+- uid: Platform.Data.Doublets.ILinksExtensions.DeleteIfExists``1(Platform.Data.Doublets.ILinks{``0},``0)
+  name: DeleteIfExists<TLinkAddress>(ILinks<TLinkAddress>, TLinkAddress)
+  href: api/Platform.Data.Doublets.ILinksExtensions.html#Platform_Data_Doublets_ILinksExtensions_DeleteIfExists__1_Platform_Data_Doublets_ILinks___0____0_
+  commentId: M:Platform.Data.Doublets.ILinksExtensions.DeleteIfExists``1(Platform.Data.Doublets.ILinks{``0},``0)
+  name.vb: DeleteIfExists(Of TLinkAddress)(ILinks(Of TLinkAddress), TLinkAddress)
+  fullName: Platform.Data.Doublets.ILinksExtensions.DeleteIfExists<TLinkAddress>(Platform.Data.Doublets.ILinks<TLinkAddress>, TLinkAddress)
+  fullName.vb: Platform.Data.Doublets.ILinksExtensions.DeleteIfExists(Of TLinkAddress)(Platform.Data.Doublets.ILinks(Of TLinkAddress), TLinkAddress)
+  nameWithType: ILinksExtensions.DeleteIfExists<TLinkAddress>(ILinks<TLinkAddress>, TLinkAddress)
+  nameWithType.vb: ILinksExtensions.DeleteIfExists(Of TLinkAddress)(ILinks(Of TLinkAddress), TLinkAddress)
 - uid: Platform.Data.Doublets.ILinksExtensions.DeleteIfExists``1(Platform.Data.Doublets.ILinks{``0},``0,``0)
   name: DeleteIfExists<TLinkAddress>(ILinks<TLinkAddress>, TLinkAddress, TLinkAddress)
   href: api/Platform.Data.Doublets.ILinksExtensions.html#Platform_Data_Doublets_ILinksExtensions_DeleteIfExists__1_Platform_Data_Doublets_ILinks___0____0___0_
