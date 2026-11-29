@@ -244,7 +244,8 @@ internal sealed class SizeBalancedLinksTree<T>(ISizeBalancedLinksNodes<T> nodes)
         var size = ulong.CreateTruncating(nodes.Size(root));
         var lastLevel = size + 1 - (1UL << BitOperations.Log2(size + 1));
         Fold(ref root, lastLevel);
-        for (var vine = size - lastLevel; vine > 1;)
+        var vine = size - lastLevel;
+        while (vine > 1)
         {
             vine /= 2;
             Fold(ref root, vine);

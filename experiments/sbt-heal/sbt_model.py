@@ -1,4 +1,5 @@
-"""Model of the size balanced tree attach in Platform.Collections.Methods 0.7.3 and of Chen's algorithm.
+"""
+Model of the size balanced tree attach in Platform.Collections.Methods 0.7.3 and of Chen's algorithm.
 
 Shows why the skip-every-second-attach threshold degenerates the trees of issue #577:
 hot keys (links sharing one source) and cold keys (unrelated links) are attached alternately,
@@ -16,6 +17,7 @@ class Node:
     __slots__ = ("key", "left", "right", "size")
 
     def __init__(self, key):
+        """Create a leaf with the key."""
         self.key, self.left, self.right, self.size = key, None, None, 1
 
 
@@ -126,7 +128,8 @@ def main():
     for name, threshold in (("0.7.3 (threshold)", True), ("Chen", False)):
         root = build(keys, threshold)
         print(
-            f"{name:18} {size(root):5} nodes: height {height(root):5}, hot subtree height {height(root.left):5}, bound {maximum_height(size(root))}"
+            f"{name:17} {size(root)} nodes: height {height(root):4}, "
+            f"hot subtree height {height(root.left):4}, bound {maximum_height(size(root))}"
         )
     small = [k for i in range(1, 5) for k in (i, 4 + i)]
     print(f"\nkeys {small}")
