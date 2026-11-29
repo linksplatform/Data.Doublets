@@ -77,7 +77,7 @@ public abstract unsafe class LinksRecursionlessSizeBalancedTreeMethodsBase<TLink
         Header = header;
         Break = constants.Break;
         Continue = constants.Continue;
-        _balance = new(this, recursive: false);
+        _balance = new(this);
     }
 
     protected override void AttachCore(ref TLinkAddress root, TLinkAddress node) => _balance.Attach(ref root, node);

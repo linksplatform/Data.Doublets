@@ -65,8 +65,14 @@ public class UnitedIndexBalanceTests
         links.CheckIndex(source: false, 2 * count + 1);
     }
 
+    // Maintain of a size balanced tree relies on the properties already holding below a node, so it cannot repair
+    // an index written by an older version. The first operation that finds a too long path rebuilds the index.
     [Theory]
+    [InlineData(IndexTreeType.Default, true)]
+    [InlineData(IndexTreeType.Default, false)]
     [InlineData(IndexTreeType.SizeBalancedTree, true)]
+    [InlineData(IndexTreeType.SizeBalancedTree, false)]
+    [InlineData(IndexTreeType.RecursionlessSizeBalancedTree, true)]
     [InlineData(IndexTreeType.RecursionlessSizeBalancedTree, false)]
     public void ReopenedDeepIndexesAreRepairedOnMutation(IndexTreeType tree, bool attach)
     {
@@ -143,19 +149,20 @@ public class UnitedIndexBalanceTests
             pending.Push((root, 1));
             var height = 0;
             var visited = 0;
-            var balanced = true;
             while (pending.TryPop(out var entry))
             {
                 var (node, depth) = entry;
                 Assert.InRange(node, 1UL, GetHeaderReference().AllocatedLinks);
                 Assert.InRange(++visited, 1, count);
-                ref var link = ref GetLinkReference(node);
-                var left = source ? link.LeftAsSource : link.LeftAsTarget;
-                var right = source ? link.RightAsSource : link.RightAsTarget;
+                var left = Left(node, source);
+                var right = Right(node, source);
                 var leftSize = Size(left, source);
                 var rightSize = Size(right, source);
                 Assert.Equal(1 + leftSize + rightSize, Size(node, source));
-                balanced &= leftSize / 3 <= rightSize && rightSize / 3 <= leftSize;
+                // Size balanced tree properties (Chen, 2007): each subtree is at least as large as both subtrees of its sibling.
+                Assert.True(leftSize >= Size(Left(right, source), source) && leftSize >= Size(Right(right, source), source)
+                    && rightSize >= Size(Left(left, source), source) && rightSize >= Size(Right(left, source), source),
+                    $"Link {node} breaks the size balanced tree properties of the {(source ? "source" : "target")} index.");
                 if (left != 0)
                 {
                     pending.Push((left, depth + 1));
@@ -167,10 +174,45 @@ public class UnitedIndexBalanceTests
                 height = Math.Max(height, depth);
             }
             Assert.Equal(count, visited);
-            var heightLimit = 2 * (BitOperations.Log2((uint)count) + 1);
+            var heightLimit = MaximumHeight(count);
             Assert.True(height <= heightLimit,
                 $"The {(source ? "source" : "target")} index has height {height} for {count} links (limit {heightLimit}).");
-            Assert.True(balanced, "Each child weight must be within a factor of three of its sibling's weight.");
+        }
+
+        /// <summary>
+        /// The largest height of an AVL tree or a size balanced tree with the specified number of nodes (about 1.44 * log2(count)).
+        /// The sparsest such tree with h levels has m(h) = m(h - 1) + m(h - 2) + 1 nodes, where m(0) = 0 and m(1) = 1.
+        /// </summary>
+        private static int MaximumHeight(int count)
+        {
+            var height = 0;
+            long previous = 0, current = 1;
+            while (current <= count)
+            {
+                height++;
+                (previous, current) = (current, current + previous + 1);
+            }
+            return height;
+        }
+
+        private ulong Left(ulong node, bool source)
+        {
+            if (node == 0)
+            {
+                return 0;
+            }
+            ref var link = ref GetLinkReference(node);
+            return source ? link.LeftAsSource : link.LeftAsTarget;
+        }
+
+        private ulong Right(ulong node, bool source)
+        {
+            if (node == 0)
+            {
+                return 0;
+            }
+            ref var link = ref GetLinkReference(node);
+            return source ? link.RightAsSource : link.RightAsTarget;
         }
 
         private ulong Size(ulong node, bool source)

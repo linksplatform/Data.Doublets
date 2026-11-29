@@ -1,10 +1,16 @@
 using System;
-using System.Collections.Generic;
 using System.Numerics;
-using System.Runtime.CompilerServices;
 
 namespace Platform.Data.Doublets.Memory.United.Generic;
 
+/// <summary>
+///     <para>
+///         The node storage of a united index tree, as seen by <see cref="SizeBalancedLinksTree{T}"/>.
+///     </para>
+///     <para>
+///         Хранилище узлов дерева индекса объединённого хранилища, как его видит <see cref="SizeBalancedLinksTree{T}"/>.
+///     </para>
+/// </summary>
 internal interface ISizeBalancedLinksNodes<T>
 {
     ref T Left(T node);
@@ -16,284 +22,366 @@ internal interface ISizeBalancedLinksNodes<T>
     void Clear(T node);
 }
 
-internal sealed class SizeBalancedLinksTree<T>(ISizeBalancedLinksNodes<T> nodes, bool recursive)
+/// <summary>
+///     <para>
+///         Attach and detach of the size balanced tree (Chen Qifeng, "Size Balanced Tree", 2007) for the united index trees.
+///     </para>
+///     <para>
+///         Присоединение и отсоединение дерева, сбалансированного по размеру (Чэнь Цифэн, «Size Balanced Tree», 2007), для деревьев индексов объединённого хранилища.
+///     </para>
+/// </summary>
+/// <remarks>
+///     <para>
+///         This is a temporary copy of <c>RecursionlessSizeBalancedTreeMethods</c> from the fix in linksplatform/Collections.Methods
+///         (https://github.com/linksplatform/Collections.Methods/issues/115, https://github.com/linksplatform/Collections.Methods/pull/116).
+///         Platform.Collections.Methods 0.7.3 runs <c>Maintain</c> only on every second attach and never on detach, so links that share
+///         a source or a target build long paths. Delete this file and the <c>AttachCore</c>/<c>DetachCore</c> overrides once a release
+///         with the fix (0.8.0) is referenced.
+///     </para>
+///     <para>
+///         Every node <c>t</c> keeps the size balanced tree properties
+///         <c>size(t.left) ≥ size(t.right.left), size(t.right.right)</c> and <c>size(t.right) ≥ size(t.left.left), size(t.left.right)</c>,
+///         so a tree with <c>n</c> nodes is at most about <c>1.44 · log2(n)</c> levels high, the same bound as an AVL tree.
+///         The recursive and the recursionless index trees both use this code, because the upstream versions build identical trees.
+///     </para>
+///     <para>
+///         <c>Maintain</c> relies on the properties already holding below a node, so it cannot repair an index written by an older version.
+///         An operation whose path is longer than <see cref="GetMaximumBalancedHeight"/> allows proves such an index, and the index is then rebuilt once.
+///     </para>
+/// </remarks>
+internal sealed class SizeBalancedLinksTree<T>(ISizeBalancedLinksNodes<T> nodes)
     where T : IUnsignedNumber<T>, IComparisonOperators<T, T, bool>
 {
-    private readonly Stack<(T Node, bool Left)>? _path = recursive ? null : new(32);
-    private static readonly T Three = T.CreateChecked(3);
+    /// <summary>A position in the tree (the root when <c>Parent</c> is zero) and the side that may have become too heavy there.</summary>
+    private readonly record struct Step(T Parent, bool IsLeft, bool LeftMayBeHeavy);
 
-    internal void Attach(ref T root, T node) => Change(ref root, node, attach: true);
+    private Step[] _path = new Step[64];
+    private int _pathLength;
+    private Step[] _maintenance = new Step[64];
 
-    internal void Detach(ref T root, T node) => Change(ref root, node, attach: false);
-
-    private void Change(ref T root, T node, bool attach)
+    internal void Attach(ref T root, T node)
     {
-        var depth = DepthLimit(root);
-        if (TryChange(ref root, node, attach, depth))
-        {
-            return;
-        }
-
-        // Older stores can contain paths far deeper than a balanced tree. Repair
-        // the index in place before retrying. The first descent has made no writes.
-        Rebuild(ref root);
-        if (!TryChange(ref root, node, attach, DepthLimit(root)))
-        {
-            throw new InvalidOperationException("The rebuilt index exceeded its depth limit.");
-        }
-    }
-
-    private bool TryChange(ref T root, T node, bool attach, int depth)
-    {
-        if (_path is not { } path)
-        {
-            return TryChangeRecursively(ref root, node, attach, depth);
-        }
-        path.Clear();
-        return TryChangeIteratively(ref root, node, attach, depth, path);
-    }
-
-    private bool TryChangeRecursively(ref T root, T node, bool attach, int depth)
-    {
-        if (root == T.Zero || (!attach && root == node))
-        {
-            return TryChangeRoot(ref root, node, attach, depth);
-        }
-        if (depth == 0)
-        {
-            return false;
-        }
-        ref var child = ref Child(root, GoesLeft(node, root, attach));
-        if (!TryChangeRecursively(ref child, node, attach, depth - 1))
-        {
-            return false;
-        }
-        root = Balance(root);
-        return true;
-    }
-
-    private bool TryChangeIteratively(ref T root, T node, bool attach, int depth, Stack<(T Node, bool Left)> path)
-    {
+        var size = SizeOrZero(root);
+        _pathLength = 0;
+        var parent = T.Zero;
+        var isLeft = false;
         ref T current = ref root;
-        while (current != T.Zero && (attach || current != node))
+        while (current != T.Zero)
         {
-            if (depth-- == 0)
+            nodes.SetSize(current, nodes.Size(current) + T.One);
+            var goLeft = nodes.IsLeftOf(node, current);
+            // The subtree that grows may become too heavy.
+            PushPath(new Step(parent, isLeft, goLeft));
+            parent = current;
+            isLeft = goLeft;
+            current = ref goLeft ? ref nodes.Left(current) : ref nodes.Right(current);
+        }
+        nodes.SetSize(node, T.One);
+        current = node;
+        var passed = _pathLength;
+        MaintainPath(ref root, 0);
+        RebuildIfDeeperThanBalanced(ref root, passed, size);
+    }
+
+    internal void Detach(ref T root, T node)
+    {
+        var size = SizeOrZero(root);
+        _pathLength = 0;
+        var parent = T.Zero;
+        var isLeft = false;
+        while (true)
+        {
+            var current = Position(ref root, parent, isLeft);
+            if (current == T.Zero)
             {
-                return false;
+                throw new InvalidOperationException($"The node {node} is not in the tree.");
             }
-            var left = GoesLeft(node, current, attach);
-            path.Push((current, left));
-            current = ref Child(current, left);
-        }
-        if (!TryChangeRoot(ref current, node, attach, depth))
-        {
-            return false;
-        }
-        Unwind(path, 0, ref root);
-        return true;
-    }
-
-    private bool TryChangeRoot(ref T root, T node, bool attach, int depth)
-    {
-        if (attach)
-        {
-            nodes.SetSize(node, T.One);
-            root = node;
-            return true;
-        }
-        if (root == T.Zero)
-        {
-            throw new InvalidOperationException("The link to detach is missing from the index.");
-        }
-
-        var left = nodes.Left(root);
-        var right = nodes.Right(root);
-        if (left == T.Zero || right == T.Zero)
-        {
-            nodes.Clear(root);
-            root = left == T.Zero ? right : left;
-            return true;
-        }
-
-        // Take the predecessor from the larger left subtree or the successor
-        // from the right subtree. Only that subtree shrinks.
-        var fromLeft = nodes.Size(left) > nodes.Size(right);
-        ref var subtree = ref Child(root, fromLeft);
-        T replacement;
-        var extracted = _path is { } path
-            ? TryExtractIteratively(ref subtree, !fromLeft, depth, path, out replacement)
-            : TryExtractRecursively(ref subtree, !fromLeft, depth, out replacement);
-        if (!extracted)
-        {
-            return false;
-        }
-        nodes.Left(replacement) = nodes.Left(root);
-        nodes.Right(replacement) = nodes.Right(root);
-        nodes.Clear(root);
-        root = Balance(replacement);
-        return true;
-    }
-
-    private bool TryExtractRecursively(ref T root, bool left, int depth, out T extracted)
-    {
-        ref var child = ref Child(root, left);
-        if (child == T.Zero)
-        {
-            extracted = root;
-            root = Child(root, !left);
-            return true;
-        }
-        if (depth == 0)
-        {
-            extracted = T.Zero;
-            return false;
-        }
-        if (!TryExtractRecursively(ref child, left, depth - 1, out extracted))
-        {
-            return false;
-        }
-        root = Balance(root);
-        return true;
-    }
-
-    private bool TryExtractIteratively(ref T root, bool left, int depth, Stack<(T Node, bool Left)> path, out T extracted)
-    {
-        var originalDepth = path.Count;
-        ref T current = ref root;
-        while (Child(current, left) != T.Zero)
-        {
-            if (depth-- == 0)
+            bool goLeft;
+            if (nodes.IsLeftOf(node, current))
             {
-                extracted = T.Zero;
-                return false;
+                goLeft = true;
             }
-            path.Push((current, left));
-            current = ref Child(current, left);
-        }
-        extracted = current;
-        current = Child(current, !left);
-        Unwind(path, originalDepth, ref root);
-        return true;
-    }
-
-    private void Unwind(Stack<(T Node, bool Left)> path, int depth, ref T root)
-    {
-        // A frame owns the node whose children have already been updated.
-        // The remaining parent frame (or the caller's root) owns its incoming edge.
-        while (path.Count > depth)
-        {
-            var (node, _) = path.Pop();
-            var balanced = Balance(node);
-            if (path.Count > depth)
+            else if (nodes.IsRightOf(node, current))
             {
-                var (parent, left) = path.Peek();
-                Child(parent, left) = balanced;
+                goLeft = false;
+            }
+            else if (current != node)
+            {
+                throw new InvalidOperationException("Duplicate link found in the tree.");
             }
             else
             {
-                root = balanced;
+                break;
             }
+            // The other subtree may become too heavy when this one shrinks.
+            PushPath(new Step(parent, isLeft, !goLeft));
+            parent = current;
+            isLeft = goLeft;
+        }
+        // Sizes are decremented only after the node is found, so a failed search leaves the tree intact.
+        for (var i = 0; i < _pathLength; i++)
+        {
+            var ancestor = Position(ref root, _path[i].Parent, _path[i].IsLeft);
+            nodes.SetSize(ancestor, nodes.Size(ancestor) - T.One);
+        }
+        var ancestors = _pathLength;
+        // The node itself and, if it has two children, its replacement.
+        var passed = ancestors + 1;
+        var left = nodes.Left(node);
+        var right = nodes.Right(node);
+        if (left != T.Zero && right != T.Zero)
+        {
+            // Replace the node with its neighbour from the larger subtree, so that the smaller subtree does not shrink.
+            var fromLeft = nodes.Size(left) > nodes.Size(right);
+            var replacementParent = node;
+            var replacementIsLeft = fromLeft;
+            var replacement = fromLeft ? left : right;
+            while (true)
+            {
+                var next = fromLeft ? nodes.Right(replacement) : nodes.Left(replacement);
+                if (next == T.Zero)
+                {
+                    break;
+                }
+                nodes.SetSize(replacement, nodes.Size(replacement) - T.One);
+                PushPath(new Step(replacementParent, replacementIsLeft, fromLeft));
+                replacementParent = replacement;
+                replacementIsLeft = !fromLeft;
+                replacement = next;
+            }
+            passed = _pathLength + 2;
+            Position(ref root, replacementParent, replacementIsLeft) = fromLeft ? nodes.Left(replacement) : nodes.Right(replacement);
+            MaintainPath(ref root, ancestors);
+            nodes.Left(replacement) = nodes.Left(node);
+            nodes.Right(replacement) = nodes.Right(node);
+            nodes.SetSize(replacement, nodes.Size(node) - T.One);
+            Position(ref root, parent, isLeft) = replacement;
+            nodes.Clear(node);
+            Maintain(ref root, new Step(parent, isLeft, !fromLeft));
+        }
+        else
+        {
+            Position(ref root, parent, isLeft) = left != T.Zero ? left : right;
+            nodes.Clear(node);
+        }
+        MaintainPath(ref root, 0);
+        RebuildIfDeeperThanBalanced(ref root, passed, size);
+    }
+
+    /// <summary>
+    ///     <para>
+    ///         Rebuilds the tree if the path of an operation passed more nodes than any size balanced tree of the size before the operation has levels.
+    ///         Only trees built by other code have such paths, for example indexes written by Platform.Collections.Methods 0.7.3.
+    ///     </para>
+    ///     <para>
+    ///         Перестраивает дерево, если путь операции прошёл больше узлов, чем уровней в любом дереве, сбалансированном по размеру, с размером до операции.
+    ///         Такие пути есть только у деревьев, построенных другим кодом, например у индексов, записанных Platform.Collections.Methods 0.7.3.
+    ///     </para>
+    /// </summary>
+    private void RebuildIfDeeperThanBalanced(ref T root, int passed, T size)
+    {
+        if (passed > GetMaximumBalancedHeight(size))
+        {
+            RebuildComplete(ref root);
         }
     }
 
-    private bool GoesLeft(T node, T root, bool attach)
+    /// <summary>
+    ///     <para>
+    ///         The largest number of levels of a size balanced tree or an AVL tree with the specified number of nodes, about <c>1.44 · log2(size)</c>.
+    ///         The sparsest such tree with <c>h</c> levels has <c>m(h) = m(h - 1) + m(h - 2) + 1</c> nodes, where <c>m(0) = 0</c> and <c>m(1) = 1</c>.
+    ///     </para>
+    ///     <para>
+    ///         Наибольшее число уровней дерева, сбалансированного по размеру, или АВЛ-дерева с указанным числом узлов, примерно <c>1.44 · log2(size)</c>.
+    ///     </para>
+    /// </summary>
+    internal static int GetMaximumBalancedHeight(T size)
     {
-        if (nodes.IsLeftOf(node, root))
+        var count = ulong.CreateSaturating(size);
+        var height = 0;
+        ulong previous = 0, current = 1;
+        while (current <= count)
         {
+            height++;
+            if (current > ulong.MaxValue - previous - 1)
+            {
+                break;
+            }
+            (previous, current) = (current, current + previous + 1);
+        }
+        return height;
+    }
+
+    /// <summary>
+    ///     <para>
+    ///         Rebuilds the subtree into a complete binary tree with rotations only (Day–Stout–Warren), in linear time and without extra memory.
+    ///         The last level is filled from the left, so the result is also a size balanced tree.
+    ///     </para>
+    ///     <para>
+    ///         Перестраивает поддерево в полное двоичное дерево только поворотами (Дэй–Стаут–Уоррен) за линейное время и без дополнительной памяти.
+    ///     </para>
+    /// </summary>
+    private void RebuildComplete(ref T root)
+    {
+        if (root == T.Zero)
+        {
+            return;
+        }
+        // Turn the tree into a vine: a path of right children in key order.
+        ref T position = ref root;
+        while (position != T.Zero)
+        {
+            if (nodes.Left(position) != T.Zero)
+            {
+                RightRotate(ref position);
+            }
+            else
+            {
+                position = ref nodes.Right(position);
+            }
+        }
+        // Fold the vine: first the nodes of the incomplete last level, then halve the rest until one node is left.
+        var size = ulong.CreateTruncating(nodes.Size(root));
+        var lastLevel = size + 1 - (1UL << BitOperations.Log2(size + 1));
+        Fold(ref root, lastLevel);
+        for (var vine = size - lastLevel; vine > 1;)
+        {
+            vine /= 2;
+            Fold(ref root, vine);
+        }
+    }
+
+    private void Fold(ref T root, ulong rotations)
+    {
+        ref T position = ref root;
+        for (ulong i = 0; i < rotations; i++)
+        {
+            LeftRotate(ref position);
+            position = ref nodes.Right(position);
+        }
+    }
+
+    private ref T Position(ref T root, T parent, bool isLeft)
+    {
+        if (parent == T.Zero)
+        {
+            return ref root;
+        }
+        return ref isLeft ? ref nodes.Left(parent) : ref nodes.Right(parent);
+    }
+
+    private void PushPath(Step step)
+    {
+        if (_pathLength == _path.Length)
+        {
+            Array.Resize(ref _path, _path.Length * 2);
+        }
+        _path[_pathLength++] = step;
+    }
+
+    private void MaintainPath(ref T root, int length)
+    {
+        while (_pathLength > length)
+        {
+            Maintain(ref root, _path[--_pathLength]);
+        }
+    }
+
+    /// <summary>
+    ///     <para><c>Maintain</c> of the paper: the pending steps run in the same order as its recursive calls.</para>
+    ///     <para><c>Maintain</c> из статьи: отложенные шаги выполняются в том же порядке, что и его рекурсивные вызовы.</para>
+    /// </summary>
+    private void Maintain(ref T root, Step step)
+    {
+        var count = 0;
+        _maintenance[count++] = step;
+        while (count > 0)
+        {
+            step = _maintenance[--count];
+            ref var position = ref Position(ref root, step.Parent, step.IsLeft);
+            if (!Rotate(ref position, step.LeftMayBeHeavy))
+            {
+                continue;
+            }
+            if (count + 4 > _maintenance.Length)
+            {
+                Array.Resize(ref _maintenance, _maintenance.Length * 2);
+            }
+            var top = position;
+            // Pushed in reverse order: maintain the left child, then the right child, then the position for each side.
+            _maintenance[count++] = step with { LeftMayBeHeavy = true };
+            _maintenance[count++] = step with { LeftMayBeHeavy = false };
+            _maintenance[count++] = new Step(top, false, false);
+            _maintenance[count++] = new Step(top, true, true);
+        }
+    }
+
+    private bool Rotate(ref T root, bool leftMayBeHeavy)
+    {
+        if (root == T.Zero)
+        {
+            return false;
+        }
+        if (leftMayBeHeavy)
+        {
+            var left = nodes.Left(root);
+            if (left == T.Zero)
+            {
+                return false;
+            }
+            var rightSize = SizeOrZero(nodes.Right(root));
+            if (SizeOrZero(nodes.Left(left)) > rightSize)
+            {
+                RightRotate(ref root);
+                return true;
+            }
+            if (SizeOrZero(nodes.Right(left)) > rightSize)
+            {
+                LeftRotate(ref nodes.Left(root));
+                RightRotate(ref root);
+                return true;
+            }
+            return false;
+        }
+        var right = nodes.Right(root);
+        if (right == T.Zero)
+        {
+            return false;
+        }
+        var leftSize = SizeOrZero(nodes.Left(root));
+        if (SizeOrZero(nodes.Right(right)) > leftSize)
+        {
+            LeftRotate(ref root);
             return true;
         }
-        if (!attach && !nodes.IsRightOf(node, root))
+        if (SizeOrZero(nodes.Left(right)) > leftSize)
         {
-            throw new InvalidOperationException("Duplicate link found in the tree.");
+            RightRotate(ref nodes.Right(root));
+            LeftRotate(ref root);
+            return true;
         }
         return false;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private ref T Child(T node, bool left) => ref (left ? ref nodes.Left(node) : ref nodes.Right(node));
+    private void LeftRotate(ref T root)
+    {
+        var right = nodes.Right(root);
+        nodes.Right(root) = nodes.Left(right);
+        nodes.Left(right) = root;
+        nodes.SetSize(right, nodes.Size(root));
+        nodes.SetSize(root, SizeOrZero(nodes.Left(root)) + SizeOrZero(nodes.Right(root)) + T.One);
+        root = right;
+    }
 
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private T Size(T node) => node == T.Zero ? T.Zero : nodes.Size(node);
-
-    private int DepthLimit(T root) => 3 * (1 + BitOperations.Log2(ulong.CreateTruncating(Size(root))));
-
-    private T Balance(T root)
+    private void RightRotate(ref T root)
     {
         var left = nodes.Left(root);
-        var right = nodes.Right(root);
-        var leftSize = Size(left);
-        var rightSize = Size(right);
-        nodes.SetSize(root, leftSize + rightSize + T.One);
-
-        // Weight is subtree size + 1. The (3, 2) weight-balanced tree bounds
-        // support both insertion and deletion (Hirai and Yamamoto, JFP 2011).
-        // Compare without multiplying so narrow link-address types cannot wrap.
-        if (leftSize / Three > rightSize)
-        {
-            return RotateTowardHeavyChild(root, left, left: true);
-        }
-        if (rightSize / Three > leftSize)
-        {
-            return RotateTowardHeavyChild(root, right, left: false);
-        }
-        return root;
+        nodes.Left(root) = nodes.Right(left);
+        nodes.Right(left) = root;
+        nodes.SetSize(left, nodes.Size(root));
+        nodes.SetSize(root, SizeOrZero(nodes.Left(root)) + SizeOrZero(nodes.Right(root)) + T.One);
+        root = left;
     }
 
-    private T RotateTowardHeavyChild(T root, T child, bool left)
-    {
-        var inner = Size(Child(child, !left));
-        var outer = Size(Child(child, left));
-        if (inner > outer && inner - outer > outer)
-        {
-            Child(root, left) = Rotate(child, !left);
-        }
-        return Rotate(root, left);
-    }
-
-    private T Rotate(T root, bool left)
-    {
-        ref var edge = ref Child(root, left);
-        var pivot = edge;
-        ref var inner = ref Child(pivot, !left);
-        edge = inner;
-        inner = root;
-        nodes.SetSize(root, Size(nodes.Left(root)) + Size(nodes.Right(root)) + T.One);
-        nodes.SetSize(pivot, Size(nodes.Left(pivot)) + Size(nodes.Right(pivot)) + T.One);
-        return pivot;
-    }
-
-    private void Rebuild(ref T root)
-    {
-        // Day–Stout–Warren: flatten the index to a sorted chain, then compress
-        // it into a complete tree. Rotations preserve the count and node addresses.
-        ref T edge = ref root;
-        while (edge != T.Zero)
-        {
-            if (nodes.Left(edge) != T.Zero)
-            {
-                edge = Rotate(edge, left: true);
-                continue;
-            }
-            edge = ref nodes.Right(edge);
-        }
-
-        var count = ulong.CreateTruncating(Size(root));
-        var full = (1UL << BitOperations.Log2(count + 1)) - 1;
-        Compress(ref root, count - full);
-        while (full > 1)
-        {
-            full /= 2;
-            Compress(ref root, full);
-        }
-    }
-
-    private void Compress(ref T root, ulong count)
-    {
-        ref T edge = ref root;
-        for (ulong i = 0; i < count; i++)
-        {
-            edge = Rotate(edge, left: false);
-            edge = ref nodes.Right(edge);
-        }
-    }
+    private T SizeOrZero(T node) => node == T.Zero ? T.Zero : nodes.Size(node);
 }
