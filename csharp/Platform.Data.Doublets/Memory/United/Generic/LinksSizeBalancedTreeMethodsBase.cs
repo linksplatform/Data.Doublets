@@ -19,8 +19,9 @@ namespace Platform.Data.Doublets.Memory.United.Generic;
 /// </summary>
 /// <seealso cref="SizeBalancedTreeMethods{TLinkAddress}" />
 /// <seealso cref="ILinksTreeMethods{TLinkAddress}" />
-public abstract unsafe class LinksSizeBalancedTreeMethodsBase<TLinkAddress> : SizeBalancedTreeMethods<TLinkAddress>, ILinksTreeMethods<TLinkAddress> where TLinkAddress : IUnsignedNumber<TLinkAddress>, IComparisonOperators<TLinkAddress, TLinkAddress, bool>
+public abstract unsafe class LinksSizeBalancedTreeMethodsBase<TLinkAddress> : SizeBalancedTreeMethods<TLinkAddress>, ILinksTreeMethods<TLinkAddress>, ISizeBalancedLinksNodes<TLinkAddress> where TLinkAddress : IUnsignedNumber<TLinkAddress>, IComparisonOperators<TLinkAddress, TLinkAddress, bool>
 {
+    private readonly SizeBalancedLinksTree<TLinkAddress> _balance;
 
     /// <summary>
     ///     <para>
@@ -76,7 +77,26 @@ public abstract unsafe class LinksSizeBalancedTreeMethodsBase<TLinkAddress> : Si
         Header = header;
         Break = constants.Break;
         Continue = constants.Continue;
+        _balance = new(this);
     }
+
+    protected override void AttachCore(ref TLinkAddress root, TLinkAddress node) => _balance.Attach(ref root, node);
+
+    protected override void DetachCore(ref TLinkAddress root, TLinkAddress node) => _balance.Detach(ref root, node);
+
+    ref TLinkAddress ISizeBalancedLinksNodes<TLinkAddress>.Left(TLinkAddress node) => ref GetLeftReference(node);
+
+    ref TLinkAddress ISizeBalancedLinksNodes<TLinkAddress>.Right(TLinkAddress node) => ref GetRightReference(node);
+
+    TLinkAddress ISizeBalancedLinksNodes<TLinkAddress>.Size(TLinkAddress node) => GetSize(node);
+
+    void ISizeBalancedLinksNodes<TLinkAddress>.SetSize(TLinkAddress node, TLinkAddress size) => SetSize(node, size);
+
+    bool ISizeBalancedLinksNodes<TLinkAddress>.IsLeftOf(TLinkAddress first, TLinkAddress second) => FirstIsToTheLeftOfSecond(first, second);
+
+    bool ISizeBalancedLinksNodes<TLinkAddress>.IsRightOf(TLinkAddress first, TLinkAddress second) => FirstIsToTheRightOfSecond(first, second);
+
+    void ISizeBalancedLinksNodes<TLinkAddress>.Clear(TLinkAddress node) => ClearNode(node);
 
     /// <summary>
     ///     <para>
