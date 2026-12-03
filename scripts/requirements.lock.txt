@@ -8,7 +8,7 @@ ast_serialize==0.13.1
 boolean.py==5.0
 certifi==2026.10.23
 cfgv==3.5.0
-charset-normalizer==3.5.2
+charset-normalizer==3.5.3
 clang-format==23.1.5
 colorama==0.4.6
 colorlog==6.12.0
