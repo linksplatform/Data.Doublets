@@ -5,7 +5,7 @@ ADD --checksum=sha256:78def64642f4c85bf32a1a9ffc73b67fd5378a022bb8e3bd918d8fe422
 RUN mkdir /source && tar -xzf /tmp/source.tar.gz -C /source --strip-components=1
 WORKDIR /source
 RUN CGO_ENABLED=0 GOMEMLIMIT=512MiB GOMAXPROCS=2 go build -p 1 -trimpath -ldflags='-s -w' -o /actionlint ./cmd/actionlint
-FROM python:3.16.0a2-alpine@sha256:ccab9cdd439368f389d4821cd5a04019269ef716ce3d540b33361e3339a38325
+FROM python:3.16.0a2-alpine@sha256:4a34538d009100dc5dc7dad043c3d7f443b7e5e5e3c0afe5d2672c7740476846
 # Apply Alpine security updates to the OpenSSL libraries in the pinned base image.
 RUN apk upgrade --no-cache libcrypto3 libssl3
 COPY --from=builder /actionlint /usr/local/bin/actionlint
